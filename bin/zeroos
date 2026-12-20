@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+# User-facing command for ZeroOS Lite.
+set -Eeuo pipefail
+export ZEROOS_CONFIG_DIR="${ZEROOS_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zeroos}"
+config=$ZEROOS_CONFIG_DIR
+data="${XDG_DATA_HOME:-$HOME/.local/share}/zeroos"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/zeroos"
+export PATH="$data/bin:$HOME/.local/bin:$PATH"
+theme="$config/theme"
+fail(){ echo "ZeroOS: $*" >&2; exit 1; }
+notice(){ if command -v notify-send >/dev/null && [[ -n ${WAYLAND_DISPLAY:-} ]]; then notify-send "ZeroOS" "$*" || true; else echo "$*"; fi; }
+has(){ command -v "$1" >/dev/null 2>&1; }
+pick(){ fuzzel --config "$theme/fuzzel.ini" --dmenu --prompt="$1 > "; }
+require_gui(){ [[ -n ${WAYLAND_DISPLAY:-} ]] || fail "Run this command from a Wayland desktop."; }
+confirm(){ local c; c="$(printf 'Cancel\nConfirm\n' | pick 'Confirm action')" || return 1; [[ $c == Confirm ]]; }
+case "${1:-help}" in
+  help|-h|--help)
+    cat <<'HELP'
+ZeroOS Lite — Debian 13
+Usage: zeroos start hyprland|sway | doctor | theme [name] | theme-menu
+       zeroos menu | apps | terminal | keys | power | screenshot
+       zeroos import-theme COLORS_TOML NAME | wallpaper IMAGE_PATH
+       zeroos backup | remove | restore BACKUP_DIRECTORY
+HELP
+    ;;
+  start)
+    [[ $EUID != 0 ]] || fail "Do not run a desktop as root."
+    [[ -z ${WAYLAND_DISPLAY:-} && -z ${DISPLAY:-} ]] || fail "Log out or switch to a local TTY first."
+    [[ -n ${XDG_RUNTIME_DIR:-} ]] || fail "No local login runtime directory. Log in at a TTY."
+    export XDG_SESSION_TYPE=wayland
+    export MOZ_ENABLE_WAYLAND=1
+    export ZEROOS_BACKEND="${2:-hyprland}"
+    case "$ZEROOS_BACKEND" in
+      hyprland)
+        has Hyprland || fail "Hyprland not installed. Try zeroos start sway."
+        [[ -f $config/hypr/hyprland.lua ]] || fail "Missing Hyprland config."
+        export XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_DESKTOP=Hyprland
+        exec Hyprland -c "$config/hypr/hyprland.lua";;
+      sway)
+        has sway || fail "Sway not installed."
+        [[ -f $config/sway/config ]] || fail "Missing Sway config."
+        export XDG_CURRENT_DESKTOP=sway XDG_SESSION_DESKTOP=sway
+        exec sway -c "$config/sway/config";;
+      *) fail "Choose hyprland or sway.";;
+    esac;;
+  desktop)
+    # Only launched from this desktop's compositor. Clean up daemons on exit.
+    require_gui
+    backend="${ZEROOS_BACKEND:-}"
+    [[ $backend == hyprland || $backend == sway ]] || fail "Unknown compositor"
+    dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null || true
+    if [[ $backend == sway ]]; then
+      dbus-update-activation-environment --systemd SWAYSOCK 2>/dev/null || true
+    fi
+    pids=()
+    launch(){ "$@" & pids+=("$!"); }
+    cleanup(){ for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; }
+    trap cleanup EXIT
+    trap 'exit 0' TERM INT HUP
+    if [[ -f $config/wallpaper.path ]]; then
+      wallpaper="$(cat "$config/wallpaper.path")"
+      if [[ -f $wallpaper ]]; then launch swaybg -i "$wallpaper" -m fill; else launch swaybg -c "$(cat "$theme/background")"; fi
+    else
+      launch swaybg -c "$(cat "$theme/background")"
+    fi
+    launch mako -c "$theme/mako.conf"
+    launch waybar -c "$config/waybar/$backend.json" -s "$theme/waybar.css"
+    launch swayidle -w timeout 600 'zeroos lock' before-sleep 'zeroos lock'
+    # Lightweight authorization agent if installed.
+    for agent in /usr/lib/mate-polkit/polkit-mate-authentication-agent-1 /usr/libexec/polkit-mate-authentication-agent-1; do
+      if [[ -x $agent ]]; then launch "$agent"; break; fi
+    done
+    # Wayland sockets disappear once their owning compositor exits.
+    socket="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+    [[ $WAYLAND_DISPLAY = /* ]] && socket="$WAYLAND_DISPLAY"
+    while [[ -S $socket ]]; do sleep 5; done
+    ;;
+  terminal) exec foot --config="$theme/foot.ini";;
+  browser)
+    if has firefox-esr; then exec firefox-esr; elif has firefox; then exec firefox; else exec xdg-open https://www.debian.org/; fi;;
+  files) exec thunar;;
+  editor) exec foot --config="$theme/foot.ini" nano;;
+  apps) exec fuzzel --config "$theme/fuzzel.ini";;
+  keys) exec foot --config="$theme/foot.ini" -T "ZeroOS shortcuts" less "$data/KEYBINDINGS.txt";;
+  audio) exec pavucontrol;;
+  network)
+    if has nm-connection-editor && has nmcli && nmcli general status >/dev/null 2>&1; then exec nm-connection-editor
+    elif has nmtui && has nmcli && nmcli general status >/dev/null 2>&1; then exec foot --config="$theme/foot.ini" nmtui
+    else exec foot --config="$theme/foot.ini" bash -c 'ip -brief address; echo; read -r -p "Press Enter to close"'; fi;;
+  bluetooth)
+    if has blueman-manager; then exec blueman-manager
+    elif has bluetoothctl; then exec foot --config="$theme/foot.ini" bluetoothctl
+    else notice "Bluetooth tools not installed. See --connectivity in install.sh."; fi;;
+  status-bluetooth)
+    if ! has bluetoothctl; then echo ""; exit 0; fi
+    output="$(timeout 2 bluetoothctl show 2>/dev/null || true)"
+    if grep -q 'Powered: yes' <<< "$output"; then echo "BT On"
+    elif grep -q 'Powered: no' <<< "$output"; then echo "BT Off"
+    else echo ""; fi;;
+  volume)
+    case "${2:-}" in
+      up) wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+;;
+      down) wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-;;
+      mute) wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle;;
+      mic) wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle;;
+      *) fail "volume up|down|mute|mic";;
+    esac;;
+  brightness)
+    case "${2:-}" in up) brightnessctl set +5%;; down) brightnessctl set 5%-;; *) fail "brightness up|down";; esac;;
+  media)
+    case "${2:-}" in play-pause|next|previous) playerctl "$2";; *) fail "Unknown media operation";; esac;;
+  status-notifications)
+    if makoctl mode 2>/dev/null | grep -qx do-not-disturb; then echo DND; else echo Bell; fi;;
+  notifications)
+    makoctl mode -t do-not-disturb
+    if makoctl mode | grep -qx do-not-disturb; then echo "Do not disturb enabled"; else notice "Do not disturb disabled"; fi;;
+  lock)
+    require_gui
+    exec swaylock -f -C "$theme/swaylock.conf";;
+  screenshot|screenshot-full)
+    require_gui
+    pictures="$(xdg-user-dir PICTURES 2>/dev/null || echo "$HOME/Pictures")"
+    mkdir -p -- "$pictures/Screenshots"
+    dest="$(mktemp --suffix=.png "$pictures/Screenshots/Screenshot-$(date +%Y%m%d-%H%M%S)-XXXXXX")"
+    if [[ $1 == screenshot ]]; then
+      selection="$(slurp)" || { rm -f -- "$dest"; exit 0; }
+      if ! grim -g "$selection" "$dest"; then rm -f -- "$dest"; fail "Screenshot failed"; fi
+    else
+      if ! grim "$dest"; then rm -f -- "$dest"; fail "Screenshot failed"; fi
+    fi
+    wl-copy --type image/png < "$dest" || true
+    notice "Screenshot saved to $dest";;
+  capture-menu)
+    choice="$(printf 'Area screenshot\nFull screen screenshot\n' | pick Capture)" || exit 0
+    case "$choice" in "Area screenshot") exec zeroos screenshot;; "Full screen screenshot") exec zeroos screenshot-full;; esac;;
+  menu)
+    choice="$(printf '%s\n' 'Applications' 'Terminal' 'Browser' 'Files' 'Settings: Audio' 'Settings: Network' 'Settings: Bluetooth' 'Themes' 'Keybindings' 'Screenshot' 'Lock' 'Power' | pick ZeroOS)" || exit 0
+    case "$choice" in
+      Applications) exec zeroos apps;; Terminal) exec zeroos terminal;; Browser) exec zeroos browser;; Files) exec zeroos files;;
+      'Settings: Audio') exec zeroos audio;; 'Settings: Network') exec zeroos network;; 'Settings: Bluetooth') exec zeroos bluetooth;;
+      Themes) exec zeroos theme-menu;; Keybindings) exec zeroos keys;; Screenshot) exec zeroos screenshot;; Lock) exec zeroos lock;; Power) exec zeroos power;;
+    esac;;
+  power)
+    choice="$(printf 'Lock\nLog out\nSuspend\nRestart\nShut down\n' | pick Power)" || exit 0
+    case "$choice" in
+      Lock) exec zeroos lock;;
+      'Log out')
+        confirm || exit 0
+        case "${ZEROOS_BACKEND:-}" in
+          hyprland) if has hyprshutdown; then exec hyprshutdown; else exec hyprctl dispatch 'hl.dsp.exit()'; fi;;
+          sway) exec swaymsg exit;; *) fail "Not in a ZeroOS session";;
+        esac;;
+      Suspend) confirm || exit 0; zeroos lock && systemctl suspend;;
+      Restart) confirm || exit 0; exec systemctl reboot;;
+      'Shut down') confirm || exit 0; exec systemctl poweroff;;
+    esac;;
+  theme)
+    if [[ -z ${2:-} ]]; then
+      current="$(cat "$theme/name" 2>/dev/null || true)"; echo "Current: $current"
+      for x in "$config/themes/"*.toml; do basename "$x" .toml; done
+    else
+      python3 "$data/bin/render-theme.py" --config "$config" "$2"
+      notice "Theme saved. Log out and back in to apply all components."
+    fi;;
+  import-theme)
+    [[ $# == 3 ]] || fail "Usage: zeroos import-theme COLORS_TOML NAME"
+    python3 "$data/bin/import-theme.py" --config "$config" "$2" "$3"
+    echo "Apply with: zeroos theme $3";;
+  wallpaper)
+    [[ $# == 2 ]] || fail "Usage: zeroos wallpaper IMAGE_PATH (or --clear)"
+    if [[ $2 == --clear ]]; then rm -f -- "$config/wallpaper.path"
+    else
+      [[ -f $2 ]] || fail "Image not found"
+      realpath -- "$2" > "$config/wallpaper.path"
+    fi
+    notice "Wallpaper saved. Log out and back in to apply.";;
+  theme-menu)
+    choice="$(for x in "$config/themes/"*.toml; do basename "$x" .toml; done | pick Theme)" || exit 0
+    [[ -n $choice ]] && zeroos theme "$choice";;
+  doctor)
+    echo "=== ZeroOS health check ==="
+    cat /etc/os-release | grep '^PRETTY_NAME='
+    free -h
+    echo; swapon --show || true
+    echo; echo "Graphics devices:"
+    ls -l /dev/dri/ 2>/dev/null || echo "No /dev/dri visible; use a local TTY and investigate GPU drivers."
+    echo; echo "Installed commands:"
+    for c in Hyprland sway waybar foot fuzzel mako swaybg swaylock swayidle grim slurp wl-copy wpctl; do
+      if has "$c"; then printf '  OK      %s\n' "$c"; else printf '  MISSING %s\n' "$c"; fi
+    done
+    if [[ -n ${ZEROOS_BACKEND:-} && ${ZEROOS_BACKEND} == hyprland && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+      echo; hyprctl configerrors || true
+    fi
+    echo; echo "Config: $config"
+    echo "Theme: $(cat "$theme/name" 2>/dev/null || echo missing)"
+    echo "Sessions: $(cat "$config/backend" 2>/dev/null || echo unknown)"
+    echo "Tip: 4 GB systems should avoid running heavy apps at the same time."
+    ;;
+  backup|remove)
+    [[ -z ${ZEROOS_BACKEND:-} ]] || fail "Exit ZeroOS before backing up/removing."
+    mkdir -p -- "$state"
+    dest="$(mktemp -d "$state/backup-$(date +%Y%m%d-%H%M%S)-XXXXXX")"
+    if [[ $1 == backup ]]; then
+      cp -a -- "$config" "$dest/config"; cp -a -- "$data" "$dest/data"
+      echo "Backup: $dest"
+    else
+      # Move instead of deleting—user tweaks remain recoverable.
+      [[ ! -L $config && ! -L $data ]] || fail "Refusing symlink config/data."
+      mv -- "$config" "$dest/config"; mv -- "$data" "$dest/data"
+      link="$HOME/.local/bin/zeroos"
+      [[ ! -L $link || $(readlink "$link") != "$data/bin/zeroos" ]] || rm -- "$link"
+      echo "Removed user installation. Recoverable backup: $dest"
+      echo "System packages and display-manager entries were left in place."
+      echo "To restore: bash '$dest/data/bin/zeroos' restore '$dest'"
+    fi;;
+  restore)
+    src="${2:-}"; [[ -d $src/config && -x $src/data/bin/zeroos ]] || fail "Provide a ZeroOS backup directory."
+    [[ ! -e $config && ! -L $config && ! -e $data && ! -L $data ]] || fail "Existing ZeroOS installation; remove it first."
+    link="$HOME/.local/bin/zeroos"
+    [[ ! -e $link && ! -L $link ]] || fail "Existing command at $link."
+    mkdir -p -- "$(dirname "$config")" "$(dirname "$data")" "$(dirname "$link")"
+    cp -a -- "$src/config" "$config"; cp -a -- "$src/data" "$data"
+    ln -s -- "$data/bin/zeroos" "$link"
+    echo "Restored. Backup retained at $src";;
+  *) fail "Unknown command: $1";;
+esac
