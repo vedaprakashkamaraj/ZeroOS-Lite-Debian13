@@ -1,0 +1,2 @@
+hyprland/trixie-backports
+xdg-desktop-portal-hyprland/trixie-backports
