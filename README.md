@@ -1,4 +1,8 @@
 # ZeroOS Lite • Debian 13
+ 
+![ZeroOS Lite Nord desktop preview](zeroos-nord.png)
+
+*Illustrative mockup with sample system readings. Actual layout and performance may vary.*
 **An Omarchy-style desktop adaptation for low-memory Debian systems**
 
 Designed for older laptops, such as a Dell Inspiron (Intel Pentium, 4 GB RAM, 500 GB SSD). The desktop uses Debian packages, a native Hyprland Lua setup, a common keyboard-driven workflow, and a Sway fallback.
