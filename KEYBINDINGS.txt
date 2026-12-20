@@ -1,0 +1,29 @@
+ZEROOS LITE — SHORTCUTS
+
+Super + Enter               Terminal
+Super + Shift + Enter / B   Browser
+Super + Shift + F           File manager
+Super + Shift + N           Nano editor
+Super + Space               Main menu
+Super + Alt + Space         Application launcher
+Super + K                   Shortcut reference
+Super + W                   Close window
+Super + F                   Fullscreen
+Super + T                   Toggle floating
+Super + arrows              Focus tiles
+Super + Shift + arrows      Move tiles
+Super + 1–9 / 0             Workspace 1–10
+Super + Shift + 1–9 / 0     Send window to workspace
+Alt + Tab                   Cycle focus
+Super + Ctrl + A            Audio controls
+Super + Ctrl + N            Network controls
+Super + Ctrl + B            Bluetooth controls
+Super + Ctrl + T            Theme picker
+Super + Ctrl + L            Lock
+Super + Ctrl + C            Screenshot menu
+Print                       Area screenshot
+Shift + Print               Full-screen screenshot
+Super + Ctrl + Alt + C      Area screenshot
+Super + Escape              Power menu
+Volume / brightness keys    Change system volume / display
+Media keys                  Control active MPRIS player
