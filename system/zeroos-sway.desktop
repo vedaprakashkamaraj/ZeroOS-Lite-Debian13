@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=ZeroOS Lite (Sway fallback)
+Comment=Lightweight desktop for older graphics
+Exec=/usr/local/bin/zeroos-session sway
+TryExec=sway
+Type=Application

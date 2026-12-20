@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=ZeroOS Lite (Hyprland)
+Comment=Lightweight Omarchy-style desktop
+Exec=/usr/local/bin/zeroos-session hyprland
+TryExec=Hyprland
+Type=Application
