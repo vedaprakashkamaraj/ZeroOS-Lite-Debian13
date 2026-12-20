@@ -1,0 +1,8 @@
+name = "Tokyo"
+background = "#1A1B26"
+surface = "#24283B"
+foreground = "#C0CAF5"
+muted = "#9AA5CE"
+accent = "#7AA2F7"
+border = "#414868"
+danger = "#F7768E"

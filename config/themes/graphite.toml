@@ -1,0 +1,8 @@
+name = "Graphite"
+background = "#111318"
+surface = "#1C2028"
+foreground = "#F1F3F5"
+muted = "#A0A5B1"
+accent = "#A5B4FC"
+border = "#333945"
+danger = "#F27782"

@@ -1,0 +1,8 @@
+name = "Nord"
+background = "#202630"
+surface = "#303946"
+foreground = "#E5E9F0"
+muted = "#9DAEBF"
+accent = "#88C0D0"
+border = "#465465"
+danger = "#BF616A"
