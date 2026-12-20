@@ -1,0 +1,111 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 32,
+  "spacing": 3,
+  "modules-left": [
+    "custom/menu",
+    "sway/workspaces",
+    "sway/window"
+  ],
+  "modules-center": [
+    "clock"
+  ],
+  "modules-right": [
+    "network",
+    "custom/bluetooth",
+    "pulseaudio",
+    "cpu",
+    "memory",
+    "battery",
+    "custom/notifications",
+    "tray",
+    "custom/power"
+  ],
+  "custom/menu": {
+    "format": "Z",
+    "tooltip-format": "ZeroOS menu",
+    "on-click": "zeroos menu"
+  },
+  "sway/workspaces": {
+    "format": "{name}",
+    "sort-by-number": true,
+    "disable-scroll": true,
+    "persistent-workspaces": {
+      "1": [],
+      "2": [],
+      "3": [],
+      "4": [],
+      "5": [],
+      "6": [],
+      "7": [],
+      "8": [],
+      "9": [],
+      "10": []
+    }
+  },
+  "sway/window": {
+    "format": "{}",
+    "max-length": 21,
+    "separate-outputs": true
+  },
+  "clock": {
+    "format": "{:%H:%M  %a %d %b}",
+    "tooltip-format": "{:%A, %d %B %Y}",
+    "interval": 60
+  },
+  "network": {
+    "format-wifi": "Wi-Fi {signalStrength}%",
+    "format-ethernet": "LAN",
+    "format-disconnected": "Offline",
+    "tooltip-format": "{ifname} · {ipaddr}",
+    "on-click": "zeroos network",
+    "interval": 15
+  },
+  "custom/bluetooth": {
+    "exec": "zeroos status-bluetooth",
+    "interval": 30,
+    "tooltip": false,
+    "on-click": "zeroos bluetooth"
+  },
+  "pulseaudio": {
+    "format": "Vol {volume}%",
+    "format-muted": "Muted",
+    "on-click": "zeroos audio",
+    "on-click-right": "zeroos volume mute",
+    "scroll-step": 5
+  },
+  "cpu": {
+    "format": "CPU {usage}%",
+    "interval": 10
+  },
+  "memory": {
+    "format": "RAM {percentage}%",
+    "interval": 10
+  },
+  "battery": {
+    "states": {
+      "warning": 25,
+      "critical": 10
+    },
+    "format": "Bat {capacity}%",
+    "format-charging": "Chg {capacity}%",
+    "format-plugged": "AC {capacity}%",
+    "interval": 30
+  },
+  "custom/notifications": {
+    "exec": "zeroos status-notifications",
+    "interval": 15,
+    "tooltip-format": "Toggle Do Not Disturb",
+    "on-click": "zeroos notifications",
+    "on-click-right": "makoctl dismiss --all"
+  },
+  "tray": {
+    "spacing": 5
+  },
+  "custom/power": {
+    "format": "⏻",
+    "tooltip-format": "System power",
+    "on-click": "zeroos power"
+  }
+}
